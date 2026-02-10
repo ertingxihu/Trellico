@@ -1,0 +1,11 @@
+{"type":"thread.started","thread_id":"019c3ac8-01ba-74f3-94cf-44ff43d9de83"}
+{"type":"error","message":"MCP client for `XcodeBuildMCP` failed to start: request timed out"}
+{"type":"error","message":"MCP client for `playwright` failed to start: request timed out"}
+{"type":"turn.started"}
+{"type":"error","message":"Re-connecting... 1/5"}
+{"type":"error","message":"Re-connecting... 2/5"}
+{"type":"error","message":"Re-connecting... 3/5"}
+{"type":"error","message":"Re-connecting... 4/5"}
+{"type":"error","message":"Re-connecting... 5/5"}
+{"type":"error","message":"unexpected status 422 Unprocessable Entity: {\"error\":{\"code\":null,\"message\":\"模型【definitely_invalid_model】不存在（traceid: 9ee8bab8f21f92185607861da7e8159a）\",\"param\":null,\"type\":\"invalid_request_error\"}}"}
+{"type":"turn.failed","error":{"message":"unexpected status 422 Unprocessable Entity: {\"error\":{\"code\":null,\"message\":\"模型【definitely_invalid_model】不存在（traceid: 9ee8bab8f21f92185607861da7e8159a）\",\"param\":null,\"type\":\"invalid_request_error\"}}"}}

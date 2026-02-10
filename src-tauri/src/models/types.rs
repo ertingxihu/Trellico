@@ -6,6 +6,7 @@ pub struct RalphIteration {
     pub status: String, // "running" | "completed" | "stopped"
     pub created_at: String,
     pub provider: Option<String>,
+    pub stop_reason: Option<String>,
 }
 
 // Plan change event type

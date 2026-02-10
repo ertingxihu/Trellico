@@ -19,6 +19,7 @@ pub fn run() {
         .plugin(tauri_plugin_decorum::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             // Provider commands
             commands::provider::run_provider,
@@ -51,6 +52,9 @@ pub fn run() {
             commands::db::db_get_all_ralph_iterations,
             commands::db::db_get_folder_provider,
             commands::db::db_set_folder_provider,
+            commands::db::db_get_folder_safety_config,
+            commands::db::db_set_folder_safety_config,
+            commands::db::db_update_ralph_iteration_stop_reason,
             commands::db::db_update_session_display_name,
             commands::db::db_delete_session,
             commands::db::db_delete_ralph_prd_data

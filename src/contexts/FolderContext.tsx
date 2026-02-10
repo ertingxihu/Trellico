@@ -1,8 +1,9 @@
 import React, { useState, useCallback, useMemo, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { GeneratingItem, Provider } from "@/types";
+import type { GeneratingItem, Provider, RalphSafetyConfig } from "@/types";
 import type { FolderState, FolderContextValue } from "./FolderContextTypes";
 import { FolderContext } from "./FolderContextInstance";
+import { getDefaultSafetyConfig } from "@/lib/ralphSafetyDefaults";
 
 function createDefaultFolderState(path: string): FolderState {
   return {
@@ -15,6 +16,7 @@ function createDefaultFolderState(path: string): FolderState {
     generatingItems: [],
     selectedGeneratingItemId: null,
     provider: "claude_code",
+    safetyConfig: getDefaultSafetyConfig(),
   };
 }
 
@@ -156,7 +158,22 @@ export function FolderProvider({ children }: { children: React.ReactNode }) {
     [activeFolderPath, updateFolderState]
   );
 
-  // Load provider from database when a folder is added
+  const setSafetyConfig = useCallback(
+    (config: RalphSafetyConfig) => {
+      if (!activeFolderPath) return;
+      updateFolderState(activeFolderPath, { safetyConfig: config });
+      // Persist to database
+      invoke("db_set_folder_safety_config", {
+        folderPath: activeFolderPath,
+        safetyConfig: JSON.stringify(config),
+      }).catch((err) => {
+        console.error("Failed to save safety config:", err);
+      });
+    },
+    [activeFolderPath, updateFolderState]
+  );
+
+  // Load provider and safety config from database when a folder is added
   useEffect(() => {
     if (!activeFolderPath) return;
     const folder = folders.find((f) => f.path === activeFolderPath);
@@ -174,6 +191,22 @@ export function FolderProvider({ children }: { children: React.ReactNode }) {
           // Folder might not have a saved provider yet, use default
         });
     }
+
+    // Load safety config
+    invoke<string | null>("db_get_folder_safety_config", { folderPath: activeFolderPath })
+      .then((savedConfig) => {
+        if (savedConfig) {
+          try {
+            const parsed = JSON.parse(savedConfig) as RalphSafetyConfig;
+            updateFolderState(activeFolderPath, { safetyConfig: parsed });
+          } catch {
+            // Invalid JSON, use default
+          }
+        }
+      })
+      .catch(() => {
+        // No saved config yet, use default
+      });
   }, [activeFolderPath, folders, updateFolderState]);
 
   const value: FolderContextValue = {
@@ -191,6 +224,7 @@ export function FolderProvider({ children }: { children: React.ReactNode }) {
     setGeneratingItems,
     setSelectedGeneratingItemId,
     setProvider,
+    setSafetyConfig,
     getFolderState,
     updateFolderState,
   };

@@ -27,6 +27,17 @@ Take a PRD (markdown file or text) and convert it to \`prd.json\` in the .trelli
         "Criterion 2",
         "Typecheck passes"
       ],
+      "verificationSteps": [
+        "Step 1: Do X",
+        "Step 2: Verify Y happens",
+        "Step 3: Confirm Z is correct"
+      ],
+      "testStrategy": {
+        "red": "Write a test that asserts [expected behavior] — must FAIL before implementation",
+        "green": "Implement [minimal code] to make the test pass",
+        "refactor": "Clean up [specific improvement] while keeping tests green"
+      },
+      "scope": ["file1.ts", "component/Area.tsx"],
       "priority": 1,
       "passes": false,
       "notes": ""
@@ -39,22 +50,27 @@ Take a PRD (markdown file or text) and convert it to \`prd.json\` in the .trelli
 
 ## Story Size: The Number One Rule
 
-**Each story must be completable in ONE Ralph iteration (one context window).**
+**Each story must be an ATOMIC TASK — the smallest unit of work that produces a runnable, testable, and verifiable result.**
 
 Ralph spawns a fresh AI agent instance per iteration with no memory of previous work. If a story is too big, the LLM runs out of context before finishing and produces broken code.
 
+### What makes a task "atomic":
+1. **One logical change** — if you need "and" to describe it, split it
+2. **Runnable checkpoint** — after completing the story, the project MUST still build and run. No intermediate broken states.
+3. **Independently verifiable** — can be tested and confirmed without depending on unfinished future stories
+4. **Describable in 2-3 sentences** — if you need more, it's too big
+5. **Clear stop condition** — the implementer knows EXACTLY when the story is done
+
 ### Right-sized stories:
 - Add a database column and migration
-- Add a UI component to an existing page
-- Update a server action with new logic
-- Add a filter dropdown to a list
+- Add one UI component to an existing page
+- Update one server action with new logic
+- Change one function's parameters and update callers
 
 ### Too big (split these):
-- "Build the entire dashboard" - Split into: schema, queries, UI components, filters
-- "Add authentication" - Split into: schema, middleware, login UI, session handling
-- "Refactor the API" - Split into one story per endpoint or pattern
-
-**Rule of thumb:** If you cannot describe the change in 2-3 sentences, it is too big.
+- "Build the entire dashboard" → schema, queries, UI components, filters (4 stories)
+- "Add authentication" → schema, middleware, login UI, session handling (4 stories)
+- "Refactor the API" → one story per endpoint or pattern
 
 ---
 
@@ -110,14 +126,101 @@ Frontend stories are NOT complete until visually verified. Ralph will use a brow
 
 ---
 
+## Testing Strategy: TDD Red-Green-Refactor
+
+Every story with testable logic MUST have a \`testStrategy\` object that defines the TDD cycle. This tells Ralph exactly what to test before writing any production code.
+
+### When to include \`testStrategy\`:
+- **Required**: Backend logic, utility functions, data transformations, API handlers, state machines, business rules
+- **Required**: Any function that takes input and produces output
+- **Optional**: Pure UI layout stories (use browser verification instead)
+- **Skip**: Schema-only migrations, config changes, pure file moves
+
+### Format:
+\`\`\`json
+"testStrategy": {
+  "red": "Write a test that calls getTasksByPriority('high') and asserts it returns only high-priority tasks",
+  "green": "Implement getTasksByPriority() with a database query filtered by priority",
+  "refactor": "Extract shared query builder to reduce duplication with getTasksByStatus()"
+}
+\`\`\`
+
+### Rules for good \`testStrategy\`:
+- **red**: Must describe a SPECIFIC test assertion, not vague "write a test". Include function name + expected behavior.
+- **green**: Must describe the MINIMUM implementation, not the full-featured version.
+- **refactor**: Must name a SPECIFIC cleanup action, or "No refactor needed" if the implementation is already clean.
+
+### Bad \`testStrategy\` (too vague):
+\`\`\`json
+"testStrategy": {
+  "red": "Write a test",
+  "green": "Implement the feature",
+  "refactor": "Clean up the code"
+}
+\`\`\`
+
+---
+
+## Verification Steps: The QA Procedure
+
+Every story MUST have a \`verificationSteps\` array — a concrete, step-by-step procedure Ralph can follow to confirm the story actually works. This is different from acceptance criteria (which define WHAT must be true). Verification steps define HOW to test it.
+
+### Good verification steps:
+\`\`\`json
+"verificationSteps": [
+  "Run the migration and confirm it succeeds",
+  "Query the tasks table and verify the priority column exists with default 'medium'",
+  "Run typecheck and confirm zero errors"
+]
+\`\`\`
+
+### Bad verification steps:
+\`\`\`json
+"verificationSteps": [
+  "Test the feature",
+  "Make sure it works",
+  "Check everything"
+]
+\`\`\`
+
+For UI stories, verification steps should include navigation and interaction:
+\`\`\`json
+"verificationSteps": [
+  "Navigate to /tasks page in browser",
+  "Click on a task card and verify the priority badge is visible",
+  "Change priority and confirm the badge color updates"
+]
+\`\`\`
+
+---
+
+## Scope: What Files to Change
+
+Every story MUST have a \`scope\` array listing the files or areas expected to change. This prevents scope creep and helps Ralph stay focused.
+
+\`\`\`json
+"scope": ["src/db/migrations/add-priority.ts", "src/db/schema.ts"]
+\`\`\`
+
+If exact files aren't known, use area descriptions:
+\`\`\`json
+"scope": ["database migration", "schema definition"]
+\`\`\`
+
+---
+
 ## Conversion Rules
 
-1. **Each user story becomes one JSON entry**
+1. **Each user story becomes one JSON entry** — each must be an ATOMIC task
 2. **IDs**: Sequential (US-001, US-002, etc.)
 3. **Priority**: Based on dependency order, then document order
 4. **All stories**: \`passes: false\` and empty \`notes\`
 5. **branchName**: Derive from feature name, kebab-case, prefixed with \`ralph/\`
 6. **Always add**: "Typecheck passes" to every story's acceptance criteria
+7. **Always add**: \`verificationSteps\` array with concrete QA procedure
+8. **Always add**: \`scope\` array listing affected files or areas
+9. **Always add**: \`testStrategy\` object for stories with testable logic (backend, utilities, business rules). Set to \`null\` for pure UI/config stories.
+10. **Runnable checkpoint**: Each story must leave the project in a buildable, runnable state
 
 ---
 
@@ -171,6 +274,14 @@ Add ability to mark tasks with different statuses.
         "Generate and run migration successfully",
         "Typecheck passes"
       ],
+      "verificationSteps": [
+        "Run the migration command",
+        "Query the tasks table schema and confirm status column exists",
+        "Insert a row without specifying status — verify default is 'pending'",
+        "Run typecheck and confirm zero errors"
+      ],
+      "testStrategy": null,
+      "scope": ["src/db/migrations/", "src/db/schema.ts"],
       "priority": 1,
       "passes": false,
       "notes": ""
@@ -185,6 +296,14 @@ Add ability to mark tasks with different statuses.
         "Typecheck passes",
         "Verify in browser using a browser control skill"
       ],
+      "verificationSteps": [
+        "Navigate to the task list page in browser",
+        "Confirm each task card displays a status badge",
+        "Verify badge colors match: gray for pending, blue for in_progress, green for done",
+        "Run typecheck and confirm zero errors"
+      ],
+      "testStrategy": null,
+      "scope": ["src/components/TaskCard.tsx"],
       "priority": 2,
       "passes": false,
       "notes": ""
@@ -198,8 +317,22 @@ Add ability to mark tasks with different statuses.
         "Changing status saves immediately",
         "UI updates without page refresh",
         "Typecheck passes",
+        "Tests pass",
         "Verify in browser using a browser control skill"
       ],
+      "verificationSteps": [
+        "Navigate to task list page in browser",
+        "Click the status dropdown on a task row",
+        "Change status from 'pending' to 'in_progress'",
+        "Verify the badge color updates immediately without page refresh",
+        "Refresh the page and confirm the new status persists"
+      ],
+      "testStrategy": {
+        "red": "Write a test for updateTaskStatus(taskId, newStatus) — assert it updates the DB and returns the updated task",
+        "green": "Implement updateTaskStatus() with a database UPDATE query",
+        "refactor": "No refactor needed if implementation is clean"
+      },
+      "scope": ["src/components/TaskList.tsx", "src/actions/tasks.ts"],
       "priority": 3,
       "passes": false,
       "notes": ""
@@ -212,8 +345,22 @@ Add ability to mark tasks with different statuses.
         "Filter dropdown: All | Pending | In Progress | Done",
         "Filter persists in URL params",
         "Typecheck passes",
+        "Tests pass",
         "Verify in browser using a browser control skill"
       ],
+      "verificationSteps": [
+        "Navigate to task list page in browser",
+        "Click the filter dropdown and select 'Done'",
+        "Verify only 'done' tasks are visible",
+        "Refresh the page — confirm the filter persists in URL",
+        "Select a filter with no matching tasks — verify empty state message appears"
+      ],
+      "testStrategy": {
+        "red": "Write a test for getTasksByStatus(status) — assert it returns only tasks matching the given status, and returns all tasks when status is 'all'",
+        "green": "Implement getTasksByStatus() with conditional DB query",
+        "refactor": "Extract shared filter logic if similar to other query functions"
+      },
+      "scope": ["src/components/TaskList.tsx", "src/components/TaskFilter.tsx"],
       "priority": 4,
       "passes": false,
       "notes": ""
@@ -226,10 +373,15 @@ Add ability to mark tasks with different statuses.
 
 Before writing prd.json in the .trellico/ralph/[prd-file-name] directory, verify:
 
-- [ ] Each story is completable in one iteration (small enough)
-- [ ] Stories are ordered by dependency (schema to backend to UI)
+- [ ] **Every story is ATOMIC** — one logical change, describable in 2-3 sentences
+- [ ] **Every story is a runnable checkpoint** — project builds and runs after each story
+- [ ] **Every story has \`verificationSteps\`** — concrete step-by-step QA procedure
+- [ ] **Every story has \`scope\`** — lists affected files or areas
+- [ ] **Stories with testable logic have \`testStrategy\`** — specific RED/GREEN/REFACTOR steps (set to \`null\` for pure UI/config)
+- [ ] Stories are ordered by dependency (schema → backend → UI)
 - [ ] Every story has "Typecheck passes" as criterion
-- [ ] UI stories have "Verify in browser using a browser control" as criterion
+- [ ] Stories with testable logic have "Tests pass" as criterion
+- [ ] UI stories have "Verify in browser using a browser control skill" as criterion
 - [ ] Acceptance criteria are verifiable (not vague)
 - [ ] No story depends on a later story
 

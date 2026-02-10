@@ -1,4 +1,4 @@
-import type { GeneratingItem, Provider } from "@/types";
+import type { GeneratingItem, Provider, RalphSafetyConfig } from "@/types";
 
 // Per-folder UI state that gets preserved when switching folders
 export interface FolderState {
@@ -11,6 +11,7 @@ export interface FolderState {
   generatingItems: GeneratingItem[];
   selectedGeneratingItemId: string | null;
   provider: Provider;
+  safetyConfig: RalphSafetyConfig;
 }
 
 // Overall multi-folder state
@@ -40,6 +41,7 @@ export interface FolderContextValue {
   setGeneratingItems: (items: GeneratingItem[] | ((prev: GeneratingItem[]) => GeneratingItem[])) => void;
   setSelectedGeneratingItemId: (id: string | null) => void;
   setProvider: (provider: Provider) => void;
+  setSafetyConfig: (config: RalphSafetyConfig) => void;
 
   // Helpers
   getFolderState: (path: string) => FolderState | undefined;

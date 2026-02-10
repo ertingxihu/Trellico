@@ -14,6 +14,7 @@ pub struct DbRalphIteration {
     pub status: String,
     pub created_at: String,
     pub provider: Option<String>,
+    pub stop_reason: Option<String>,
 }
 
 /// Save a new Ralph iteration
@@ -79,6 +80,27 @@ pub fn update_ralph_iteration_status(
     Ok(())
 }
 
+/// Update Ralph iteration status with stop_reason
+pub fn update_ralph_iteration_stop_reason(
+    conn: &DbConnection,
+    folder_path: &str,
+    prd_name: &str,
+    iteration_number: i32,
+    status: &str,
+    stop_reason: &str,
+) -> Result<(), String> {
+    let conn = conn.lock().map_err(|e| format!("Lock error: {}", e))?;
+
+    conn.execute(
+        "UPDATE ralph_iterations SET status = ?1, stop_reason = ?2
+         WHERE folder_path = ?3 AND prd_name = ?4 AND iteration_number = ?5",
+        params![status, stop_reason, folder_path, prd_name, iteration_number],
+    )
+    .map_err(|e| format!("Failed to update ralph iteration stop_reason: {}", e))?;
+
+    Ok(())
+}
+
 /// Get Ralph iterations for a PRD
 pub fn get_ralph_iterations(
     conn: &DbConnection,
@@ -89,7 +111,7 @@ pub fn get_ralph_iterations(
 
     let mut stmt = conn
         .prepare(
-            "SELECT ri.id, ri.folder_path, ri.prd_name, ri.iteration_number, ri.session_id, ri.status, ri.created_at, s.provider
+            "SELECT ri.id, ri.folder_path, ri.prd_name, ri.iteration_number, ri.session_id, ri.status, ri.created_at, s.provider, ri.stop_reason
              FROM ralph_iterations ri
              LEFT JOIN sessions s ON ri.session_id = s.id
              WHERE ri.folder_path = ?1 AND ri.prd_name = ?2
@@ -108,6 +130,7 @@ pub fn get_ralph_iterations(
                 status: row.get(5)?,
                 created_at: row.get(6)?,
                 provider: row.get(7)?,
+                stop_reason: row.get(8)?,
             })
         })
         .map_err(|e| format!("Failed to query iterations: {}", e))?
@@ -126,7 +149,7 @@ pub fn get_all_ralph_iterations(
 
     let mut stmt = conn
         .prepare(
-            "SELECT ri.id, ri.folder_path, ri.prd_name, ri.iteration_number, ri.session_id, ri.status, ri.created_at, s.provider
+            "SELECT ri.id, ri.folder_path, ri.prd_name, ri.iteration_number, ri.session_id, ri.status, ri.created_at, s.provider, ri.stop_reason
              FROM ralph_iterations ri
              LEFT JOIN sessions s ON ri.session_id = s.id
              WHERE ri.folder_path = ?1
@@ -147,6 +170,7 @@ pub fn get_all_ralph_iterations(
                 status: row.get(5)?,
                 created_at: row.get(6)?,
                 provider: row.get(7)?,
+                stop_reason: row.get(8)?,
             })
         })
         .map_err(|e| format!("Failed to query iterations: {}", e))?;

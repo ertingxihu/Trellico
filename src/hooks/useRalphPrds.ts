@@ -151,8 +151,11 @@ export function useRalphPrds({ folderPath, onAutoSelectPrd, onPrdCreated, getSes
 
         // Handle newly created PRD
         if (added.length === 1 && removed.length === 0) {
-          // Try to link session to this PRD - use the callback to get the correct session ID
-          const sessionId = getSessionIdForPrd?.(added[0]);
+          // Try to link session to this PRD - use the callback to get the correct session ID.
+          // Fall back to activeSessionId if generating item lookup fails (race condition:
+          // fast providers like Codex may end before file watcher fires).
+          const sessionId =
+            getSessionIdForPrd?.(added[0]) || store.state.activeSessionId;
           if (sessionId && !sessionId.startsWith("__pending__")) {
             // Session ID is already available, save link immediately
             invoke("db_save_session_link", {
@@ -176,7 +179,7 @@ export function useRalphPrds({ folderPath, onAutoSelectPrd, onPrdCreated, getSes
             onAutoSelectPrd?.(added[0]);
             onPrdCreated?.();
           }
-          // If no sessionId match, this PRD was created manually - don't auto-select
+          // If no sessionId match AND no active session, this PRD was created manually
         }
 
         // If selected was removed, clear selection

@@ -10,7 +10,7 @@ function FlowingIndicator() {
       <div
         className="h-full w-full"
         style={{
-          background: "linear-gradient(90deg, transparent, #f97316, #fb923c, #f97316, transparent)",
+          background: "linear-gradient(90deg, transparent, #c96442, #e07a56, #c96442, transparent)",
           backgroundSize: "33% 100%",
           backgroundRepeat: "no-repeat",
           animation: "flowAnimation 1.5s ease-in-out infinite alternate",
@@ -71,8 +71,9 @@ export function ChatPanel({
             showScrollbar={showScrollbar}
             onScroll={onScroll}
             className="px-4 pt-4"
+            isRunning={isRunning}
           />
-          <div className="select-none border-t p-4 relative">
+          <div className="select-none p-4 relative bg-[#FFFFFF] dark:bg-card">
             {isRunning && <FlowingIndicator />}
             <PromptInput
               value={inputValue}

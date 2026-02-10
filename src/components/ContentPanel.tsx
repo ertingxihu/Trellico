@@ -9,6 +9,7 @@ interface ContentPanelProps {
   content: string;
   contentType: "markdown" | "json";
   headerActions?: React.ReactNode;
+  footerContent?: React.ReactNode;
   rightPanelNeedsPadding?: boolean;
   isRalphPrd?: boolean;
 }
@@ -18,6 +19,7 @@ export function ContentPanel({
   content,
   contentType,
   headerActions,
+  footerContent,
   rightPanelNeedsPadding = false,
   isRalphPrd = false,
 }: ContentPanelProps) {
@@ -49,6 +51,9 @@ export function ContentPanel({
           <JsonViewer content={content} />
         )}
       </div>
+      {footerContent && (
+        <div className="border-t shrink-0">{footerContent}</div>
+      )}
     </div>
   );
 }

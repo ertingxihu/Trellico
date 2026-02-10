@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { cn } from "@/lib/utils";
 
 interface WelcomeProps {
   onSelectFolder: () => void;
@@ -43,10 +44,10 @@ export function Welcome({ onSelectFolder }: WelcomeProps) {
 
       {/* Content - scrollable on short screens */}
       <div className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8 relative z-10 min-h-0 overflow-y-auto">
-        <div className="max-w-xl w-full animate-fade-slide-in py-4">
+        <div className="max-w-lg w-full animate-fade-slide-in py-4">
           {/* Logo */}
           <h1
-            className="text-[48px] sm:text-[64px] lg:text-[80px] font-bold tracking-[-0.04em] text-foreground mb-4 sm:mb-5"
+            className="text-[48px] sm:text-[64px] lg:text-[80px] font-bold tracking-[-0.04em] text-foreground/90 mb-4 sm:mb-5"
             style={{
               fontFamily: 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace',
             }}
@@ -55,7 +56,7 @@ export function Welcome({ onSelectFolder }: WelcomeProps) {
           </h1>
 
           {/* Description */}
-          <p className="text-[18px] sm:text-[22px] lg:text-[26px] leading-[1.4] text-muted-foreground mb-6 sm:mb-8 max-w-md animate-fade-in-100">
+          <p className="text-[18px] sm:text-[22px] lg:text-[26px] leading-[1.4] text-muted-foreground/70 mb-6 sm:mb-8 max-w-md animate-fade-in-100">
             Plan, execute, and review Ralph loops with precision.
           </p>
 
@@ -68,12 +69,17 @@ export function Welcome({ onSelectFolder }: WelcomeProps) {
               <img
                 src="/logos/claude-code.svg"
                 alt="Claude Code"
-                className="h-6 opacity-70"
+                className="h-6 opacity-40 hover:opacity-80 transition-opacity"
               />
               <img
                 src="/logos/amp-logo.svg"
                 alt="Amp"
-                className="h-6 opacity-70"
+                className="h-6 opacity-40 hover:opacity-80 transition-opacity"
+              />
+              <img
+                src="/logos/codex-icon.svg"
+                alt="Codex CLI"
+                className="h-6 w-6 opacity-40 hover:opacity-80 transition-opacity"
               />
             </div>
           </div>
@@ -87,21 +93,17 @@ export function Welcome({ onSelectFolder }: WelcomeProps) {
               onClick={onSelectFolder}
               onMouseEnter={() => setIsHovered(true)}
               onMouseLeave={() => setIsHovered(false)}
-              className="group flex items-center gap-3 px-5 py-3.5 rounded-lg border border-border transition-all duration-150"
-              style={{
-                backgroundColor: isHovered ? 'var(--foreground)' : 'transparent',
-              }}
+              className={cn(
+                "group flex items-center gap-3 px-5 py-3.5 rounded-lg border transition-all duration-150",
+                isHovered
+                  ? "border-primary bg-primary/5"
+                  : "border-primary/30"
+              )}
             >
-              <span
-                className="text-sm font-mono transition-colors duration-150"
-                style={{ color: isHovered ? 'var(--background)' : 'var(--muted-foreground)' }}
-              >
+              <span className="text-sm font-mono text-primary/60 transition-colors duration-150">
                 $
               </span>
-              <span
-                className="text-sm font-mono font-medium transition-colors duration-150"
-                style={{ color: isHovered ? 'var(--background)' : 'var(--foreground)' }}
-              >
+              <span className="text-sm font-mono font-medium text-primary transition-colors duration-150">
                 select-folder
               </span>
               <svg
@@ -113,8 +115,7 @@ export function Welcome({ onSelectFolder }: WelcomeProps) {
                 strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className="ml-2 transition-colors duration-150"
-                style={{ color: isHovered ? 'var(--background)' : 'var(--muted-foreground)' }}
+                className="ml-2 text-primary/60 transition-colors duration-150"
               >
                 <path d="M5 12h14M12 5l7 7-7 7" />
               </svg>

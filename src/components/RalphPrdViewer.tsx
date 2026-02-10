@@ -8,11 +8,20 @@ import {
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { JsonViewer } from "./JsonViewer";
 
+interface TestStrategy {
+  red: string;
+  green: string;
+  refactor: string;
+}
+
 interface UserStory {
   id: string;
   title: string;
   description: string;
   acceptanceCriteria: string[];
+  verificationSteps?: string[];
+  testStrategy?: TestStrategy | null;
+  scope?: string[];
   priority: number;
   passes: boolean;
   notes: string;
@@ -60,7 +69,14 @@ function StoryRow({
           >
             {story.title}
           </span>
-          <span className="font-mono text-xs text-muted-foreground w-20 text-right shrink-0">
+          <span className={cn(
+            "font-mono text-xs w-20 text-right shrink-0 px-1.5 py-0.5 rounded",
+            story.passes
+              ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+              : isCurrentTask
+                ? "bg-primary/10 text-primary border border-primary/20"
+                : "bg-muted text-muted-foreground"
+          )}>
             {story.passes ? "done" : isCurrentTask ? "active" : "queued"}
           </span>
         </button>
@@ -69,6 +85,21 @@ function StoryRow({
       <CollapsibleContent>
         <div className="py-3 pl-20 pr-4 space-y-3 text-sm border-b border-border/50 bg-muted/10">
           <p className="text-muted-foreground">{story.description}</p>
+
+          {story.scope && story.scope.length > 0 && (
+            <div className="space-y-1">
+              <span className="text-xs uppercase tracking-wider text-muted-foreground/70">
+                Scope
+              </span>
+              <div className="flex flex-wrap gap-1">
+                {story.scope.map((file, i) => (
+                  <span key={i} className="text-muted-foreground font-mono text-xs bg-muted/40 px-1.5 py-0.5 rounded">
+                    {file}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
 
           {story.acceptanceCriteria.length > 0 && (
             <div className="space-y-1">
@@ -85,6 +116,46 @@ function StoryRow({
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+
+          {story.verificationSteps && story.verificationSteps.length > 0 && (
+            <div className="space-y-1">
+              <span className="text-xs uppercase tracking-wider text-muted-foreground/70">
+                Verification
+              </span>
+              <ol className="space-y-0.5 list-decimal list-inside">
+                {story.verificationSteps.map((step, i) => (
+                  <li
+                    key={i}
+                    className="text-muted-foreground font-mono text-xs"
+                  >
+                    {step}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+
+          {story.testStrategy && (
+            <div className="space-y-1">
+              <span className="text-xs uppercase tracking-wider text-muted-foreground/70">
+                TDD Strategy
+              </span>
+              <div className="space-y-0.5 font-mono text-xs">
+                <div className="flex gap-2">
+                  <span className="text-red-400 shrink-0 w-16">RED</span>
+                  <span className="text-muted-foreground">{story.testStrategy.red}</span>
+                </div>
+                <div className="flex gap-2">
+                  <span className="text-emerald-400 shrink-0 w-16">GREEN</span>
+                  <span className="text-muted-foreground">{story.testStrategy.green}</span>
+                </div>
+                <div className="flex gap-2">
+                  <span className="text-blue-400 shrink-0 w-16">REFAC</span>
+                  <span className="text-muted-foreground">{story.testStrategy.refactor}</span>
+                </div>
+              </div>
             </div>
           )}
 

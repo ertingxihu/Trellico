@@ -17,7 +17,7 @@ export interface AIMessage {
   parent_tool_use_id?: string;
 }
 
-export type Provider = "claude_code" | "amp";
+export type Provider = "claude_code" | "amp" | "codex";
 
 export interface FolderSession {
   id: string;
@@ -45,6 +45,7 @@ export interface RalphIteration {
   status: "running" | "completed" | "stopped";
   created_at: string;
   provider: Provider | null;
+  stop_reason?: string | null;
 }
 
 export interface GeneratingItem {
@@ -54,4 +55,73 @@ export interface GeneratingItem {
   sessionId: string;       // Session ID (starts as __pending__${id}, updated when real ID received)
   targetName?: string;     // For ralph_prd: the expected prd name (plan filename)
   provider?: Provider;     // Provider used for this session (for enforcing provider match on continue)
+}
+
+// ============================================================
+// Ralph Safety Types
+// ============================================================
+
+export type CircuitBreakerState = "closed" | "half_open" | "open";
+
+export interface CircuitBreakerConfig {
+  maxNoProgressCount: number;
+  maxSameErrorCount: number;
+  maxPermissionDenialCount: number;
+  halfOpenRetryAfterMs: number;
+  enabled: boolean;
+}
+
+export interface RateLimitConfig {
+  maxCallsPerHour: number;
+  cooldownMs: number;
+  enabled: boolean;
+}
+
+export interface TimeoutConfig {
+  maxIterationMs: number;
+  enabled: boolean;
+}
+
+export interface AfkModeConfig {
+  maxIterations: number;
+  enabled: boolean;
+}
+
+export interface RalphSafetyConfig {
+  circuitBreaker: CircuitBreakerConfig;
+  rateLimit: RateLimitConfig;
+  timeout: TimeoutConfig;
+  afkMode: AfkModeConfig;
+}
+
+export interface RalphStatusBlock {
+  status: "IN_PROGRESS" | "COMPLETED" | "BLOCKED" | "FAILED";
+  tasksCompleted: number;
+  tasksTotal: number;
+  filesModified: string[];
+  testsStatus: "PASS" | "FAIL" | "SKIPPED" | "NOT_RUN";
+  exitSignal: boolean;
+  recommendation: "CONTINUE" | "STOP" | "RETRY" | "INVESTIGATE";
+  errorSummary?: string;
+}
+
+export interface CircuitBreakerSnapshot {
+  state: CircuitBreakerState;
+  noProgressCount: number;
+  sameErrorCount: number;
+  permissionDenialCount: number;
+  lastError: string | null;
+  lastStateChange: number;
+}
+
+export interface RalphLoopStats {
+  totalIterations: number;
+  completedIterations: number;
+  failedIterations: number;
+  totalApiCalls: number;
+  apiCallsThisHour: number;
+  startedAt: number | null;
+  lastIterationAt: number | null;
+  circuitBreaker: CircuitBreakerSnapshot;
+  consecutiveTestOnlyCount: number;
 }

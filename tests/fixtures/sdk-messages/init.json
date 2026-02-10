@@ -1,0 +1,17 @@
+{
+  "type": "system",
+  "subtype": "init",
+  "apiKeySource": "user",
+  "claude_code_version": "2.1.37",
+  "cwd": "/tmp/test-project",
+  "tools": ["Read", "Write", "Edit", "Bash", "Glob", "Grep"],
+  "mcp_servers": [],
+  "model": "claude-sonnet-4-5-20250929",
+  "permissionMode": "bypassPermissions",
+  "slash_commands": [],
+  "output_style": "concise",
+  "skills": [],
+  "plugins": [],
+  "uuid": "00000000-0000-0000-0000-000000000001",
+  "session_id": "abc-123-def-456"
+}

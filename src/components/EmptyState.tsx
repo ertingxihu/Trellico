@@ -1,4 +1,6 @@
 import { PromptInput } from "./PromptInput";
+import { ProviderSelector } from "./ProviderSelector";
+import type { Provider } from "@/types";
 
 interface EmptyStateProps {
   inputValue: string;
@@ -7,6 +9,8 @@ interface EmptyStateProps {
   onStop: () => void;
   isRunning: boolean;
   activeTab: string;
+  provider: Provider;
+  onProviderChange: (provider: Provider) => void;
 }
 
 export function EmptyState({
@@ -16,6 +20,8 @@ export function EmptyState({
   onStop,
   isRunning,
   activeTab,
+  provider,
+  onProviderChange,
 }: EmptyStateProps) {
   return (
     <>
@@ -45,6 +51,9 @@ export function EmptyState({
                 placeholder="What do you want to do?"
                 rows={5}
                 autoFocus
+                providerSlot={
+                  <ProviderSelector value={provider} onChange={onProviderChange} compact />
+                }
               />
             </div>
           </form>

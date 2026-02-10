@@ -61,29 +61,66 @@ Brief description of the feature and the problem it solves.
 ### 2. Goals
 Specific, measurable objectives (bullet list).
 
-### 3. User Stories
-Each story needs:
+### 3. User Stories (Atomic Tasks)
+
+**Each story must be an ATOMIC task** — the smallest unit of work that produces an independently runnable, testable, and verifiable result. This is the single most important quality of a good PRD.
+
+**Atomic task requirements:**
+- **One logical change**: A story does ONE thing. If you need "and" to describe it, split it.
+- **Runnable checkpoint**: After completing the story, the project must still build and run. No intermediate broken states.
+- **Independently verifiable**: Each story can be tested and confirmed without depending on unfinished future stories.
+- **Describable in 2-3 sentences**: If you need more, the story is too big.
+
+**Each story needs:**
 - **Title:** Short descriptive name
 - **Description:** "As a [user], I want [feature] so that [benefit]"
 - **Acceptance Criteria:** Verifiable checklist of what "done" means
-
-Each story should be small enough to implement in one focused session.
+- **Verification Steps:** Step-by-step QA procedure to confirm the story works (what to do, what to expect)
+- **Testing Strategy (TDD):** For stories with testable logic — what test to write first (RED), what implementation makes it pass (GREEN), what to clean up (REFACTOR)
+- **Scope:** Which files/areas are expected to change (helps the implementer stay focused)
 
 **Format:**
 \`\`\`markdown
 ### US-001: [Title]
 **Description:** As a [user], I want [feature] so that [benefit].
 
+**Scope:** [list of files or areas expected to change]
+
 **Acceptance Criteria:**
 - [ ] Specific verifiable criterion
 - [ ] Another criterion
+- [ ] Tests pass (for stories with testable logic)
 - [ ] Typecheck/lint passes
 - [ ] **[UI stories only]** Verify in browser using dev-browser skill
+
+**Testing Strategy (TDD):**
+- RED: Write a test that [specific assertion] — must fail before implementation
+- GREEN: Implement [minimal code] to make the test pass
+- REFACTOR: [Specific cleanup] while keeping tests green
+*(Omit this section for pure UI/config/migration stories with no testable logic)*
+
+**Verification Steps:**
+1. [Do X]
+2. [Verify Y happens]
+3. [Check Z is correct]
 \`\`\`
 
 **Important:**
 - Acceptance criteria must be verifiable, not vague. "Works correctly" is bad. "Button shows confirmation dialog before deleting" is good.
-- **For any story with UI changes:** Always include "Verify in browser using dev-browser skill" as acceptance criteria. This ensures visual verification of frontend work.
+- Verification steps are the QA procedure — they tell the implementer EXACTLY how to test the story manually (click this, check that, confirm this appears).
+- **For any story with UI changes:** Always include "Verify in browser using dev-browser skill" as acceptance criteria with concrete verification steps (navigate to page, click X, verify Y appears).
+- **For stories with testable logic (backend, utilities, business rules):** Always include a Testing Strategy section with specific RED/GREEN/REFACTOR steps. The implementer must write the failing test BEFORE writing production code. Include "Tests pass" as acceptance criterion.
+
+**Sizing guide — right-sized stories:**
+- Add a database column and migration
+- Add one UI component to an existing page
+- Update one server action with new logic
+- Change one function's parameters and update callers
+
+**Too big — split these:**
+- "Build the entire dashboard" → schema, queries, UI components, filters (4 stories)
+- "Add authentication" → schema, middleware, login UI, session handling (4 stories)
+- "Refactor the API" → one story per endpoint or pattern
 
 ### 4. Functional Requirements
 Numbered list of specific functionalities:
@@ -153,13 +190,23 @@ Add priority levels to tasks so users can focus on what matters most. Tasks can 
 ### US-001: Add priority field to database
 **Description:** As a developer, I need to store task priority so it persists across sessions.
 
+**Scope:** database migration file, schema definition
+
 **Acceptance Criteria:**
 - [ ] Add priority column to tasks table: 'high' | 'medium' | 'low' (default 'medium')
 - [ ] Generate and run migration successfully
 - [ ] Typecheck passes
 
+**Verification Steps:**
+1. Run the migration
+2. Query the tasks table and confirm the priority column exists with default 'medium'
+3. Insert a test row and verify the default value
+4. Run typecheck and confirm it passes
+
 ### US-002: Display priority indicator on task cards
 **Description:** As a user, I want to see task priority at a glance so I know what needs attention first.
+
+**Scope:** TaskCard component, badge/tag component
 
 **Acceptance Criteria:**
 - [ ] Each task card shows colored priority badge (red=high, yellow=medium, gray=low)
@@ -167,25 +214,61 @@ Add priority levels to tasks so users can focus on what matters most. Tasks can 
 - [ ] Typecheck passes
 - [ ] Verify in browser using dev-browser skill
 
+**Verification Steps:**
+1. Navigate to the task list page
+2. Confirm each task card displays a colored priority badge
+3. Verify colors: red for high, yellow for medium, gray for low
+4. Confirm badge is always visible (not hidden behind hover/click)
+
 ### US-003: Add priority selector to task edit
 **Description:** As a user, I want to change a task's priority when editing it.
+
+**Scope:** TaskEditModal component, update action/API
 
 **Acceptance Criteria:**
 - [ ] Priority dropdown in task edit modal
 - [ ] Shows current priority as selected
 - [ ] Saves immediately on selection change
+- [ ] Tests pass
 - [ ] Typecheck passes
 - [ ] Verify in browser using dev-browser skill
 
+**Testing Strategy (TDD):**
+- RED: Write a test for updateTaskPriority(taskId, newPriority) — assert it updates the DB and returns the updated task with the new priority
+- GREEN: Implement updateTaskPriority() with a database UPDATE query
+- REFACTOR: No refactor needed if implementation is clean
+
+**Verification Steps:**
+1. Open a task's edit modal
+2. Confirm the priority dropdown shows the current value
+3. Change priority to a different value
+4. Close and reopen the modal — verify the new value persists
+5. Check the database confirms the update
+
 ### US-004: Filter tasks by priority
 **Description:** As a user, I want to filter the task list to see only high-priority items when I'm focused.
+
+**Scope:** TaskList component, URL param handling, query function
 
 **Acceptance Criteria:**
 - [ ] Filter dropdown with options: All | High | Medium | Low
 - [ ] Filter persists in URL params
 - [ ] Empty state message when no tasks match filter
+- [ ] Tests pass
 - [ ] Typecheck passes
 - [ ] Verify in browser using dev-browser skill
+
+**Testing Strategy (TDD):**
+- RED: Write a test for getTasksByPriority(priority) — assert it returns only tasks matching the given priority, and returns all tasks when priority is 'all'
+- GREEN: Implement getTasksByPriority() with conditional DB query
+- REFACTOR: Extract shared filter logic if similar to getTasksByStatus()
+
+**Verification Steps:**
+1. Navigate to the task list page
+2. Click the filter dropdown and select "High"
+3. Confirm only high-priority tasks are visible
+4. Refresh the page — confirm the filter is still active (URL param)
+5. Select a filter with no matching tasks — confirm empty state message appears
 
 ## Functional Requirements
 
@@ -222,7 +305,11 @@ Before saving the PRD:
 
 - [ ] Asked clarifying questions with lettered options
 - [ ] Incorporated user's answers
-- [ ] User stories are small and specific
+- [ ] **Every user story is ATOMIC** — one logical change, describable in 2-3 sentences
+- [ ] **Every story has Verification Steps** — concrete QA procedure, not just criteria
+- [ ] **Stories with testable logic have Testing Strategy (TDD)** — specific RED/GREEN/REFACTOR steps
+- [ ] **Every story is a runnable checkpoint** — project builds and runs after each story
+- [ ] User stories have Scope fields listing affected files/areas
 - [ ] Functional requirements are numbered and unambiguous
 - [ ] Non-goals section defines clear boundaries
 - [ ] Saved to \`.trellico/plans/[feature-name].md\`

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, UnlistenFn } from "@tauri-apps/api/event";
-import type { AIMessage, FolderSession } from "@/types";
+import type { AIMessage, FolderSession, Provider } from "@/types";
 import { useMessageStore } from "@/contexts";
 
 interface DbSessionLink {
@@ -117,7 +117,7 @@ export function usePlans({ folderPath, onPlanLinked }: UsePlansOptions) {
 
               // Abort if folder changed during async operation
               if (folderPathRef.current !== capturedFolderPath) return;
-              store.viewSession(link.session_id, history, link.provider as "claude_code" | "amp");
+              store.viewSession(link.session_id, history, link.provider as Provider);
             } catch {
               store.viewSession(null);
             }
@@ -192,15 +192,22 @@ export function usePlans({ folderPath, onPlanLinked }: UsePlansOptions) {
           return;
         }
 
-        // Detect new plan created (while Claude is running = auto-select)
+        // Detect new plan created — auto-select and link to active session.
+        // Check hasAnyRunning() first (process still active), but also fall back
+        // to activeSessionId (process may have ended before file watcher fired —
+        // common with fast providers like Codex that send turn.completed before
+        // the 100ms file watcher debounce triggers).
         if (added.length === 1 && removed.length === 0) {
-          // Use synchronous getter - always returns current value
-          if (hasAnyRunning()) {
+          const viewedSessionId = getStateRef().activeSessionId;
+          const shouldLink =
+            hasAnyRunning() ||
+            (viewedSessionId && !viewedSessionId.startsWith("__pending__"));
+
+          if (shouldLink) {
             const newPlan = added[0];
             selectPlanRef.current?.(newPlan, false);
 
             // Link to current session using the currently viewed session
-            const viewedSessionId = getStateRef().activeSessionId;
             if (viewedSessionId && !viewedSessionId.startsWith("__pending__")) {
               // Session ID is already available, save link to database
               invoke("db_save_session_link", {
@@ -331,7 +338,7 @@ export function usePlans({ folderPath, onPlanLinked }: UsePlansOptions) {
           sessionId: session.id,
         });
         setLinkedSessionId(session.id);
-        store.viewSession(session.id, history, session.provider as "claude_code" | "amp");
+        store.viewSession(session.id, history, session.provider as Provider);
       } else {
         setLinkedSessionId(null);
         viewSession(null);

@@ -1,13 +1,19 @@
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { AIMessage, RalphIteration } from "@/types";
+import type { AIMessage, RalphIteration, RalphSafetyConfig, RalphLoopStats } from "@/types";
 import { getRalphPrompt } from "@/prompts";
 import { useMessageStore } from "@/contexts";
+import { shouldExitLoop, extractRalphStatusFromMessages } from "@/lib/ralphStatusParser";
+import { RalphSafetyController } from "@/lib/ralphSafetyController";
 
 interface UseRalphIterationsProps {
   folderPath: string | null;
   runAI: (message: string, folderPath: string, sessionId: string | null) => Promise<string>;
+  safetyConfig: RalphSafetyConfig;
   onAutoSelectIteration?: () => void;
+  onSafetyStop?: (prdName: string, reason: string) => void;
+  onCompletion?: (prdName: string) => void;
+  onError?: (prdName: string, error: string) => void;
 }
 
 interface UseRalphIterationsReturn {
@@ -17,7 +23,9 @@ interface UseRalphIterationsReturn {
   currentIteration: number | null;
   selectedIteration: { prd: string; iteration: number } | null;
   currentProcessId: string | null;
+  loopStats: RalphLoopStats;
   startRalphing: (prdName: string) => Promise<void>;
+  startRalphingOnce: (prdName: string) => Promise<void>;
   stopRalphing: () => void;
   selectIteration: (prdName: string, iterationNumber: number) => void;
   clearIterationSelection: () => void;
@@ -32,35 +40,14 @@ type RalphStatus =
   | { status: "idle" }
   | { status: "running"; prdName: string; iterationNumber: number; processId: string };
 
-function isComplete(messages: AIMessage[]): boolean {
-  // Check last few assistant messages for the stop signal
-  const assistantMessages = messages.filter((m) => m.type === "assistant");
-  for (const msg of assistantMessages.slice(-3)) {
-    // Check message.content (array of content items)
-    if (msg.message?.content) {
-      const content = msg.message.content;
-      if (typeof content === "string") {
-        if (content.includes("<promise>COMPLETE</promise>")) return true;
-      } else if (Array.isArray(content)) {
-        for (const item of content) {
-          if (item.type === "text" && item.text?.includes("<promise>COMPLETE</promise>")) {
-            return true;
-          }
-        }
-      }
-    }
-    // Also check direct content field
-    if (typeof msg.content === "string" && msg.content.includes("<promise>COMPLETE</promise>")) {
-      return true;
-    }
-  }
-  return false;
-}
-
 export function useRalphIterations({
   folderPath,
   runAI,
+  safetyConfig,
   onAutoSelectIteration,
+  onSafetyStop,
+  onCompletion,
+  onError,
 }: UseRalphIterationsProps): UseRalphIterationsReturn {
   const store = useMessageStore();
 
@@ -85,6 +72,35 @@ export function useRalphIterations({
   // Ref for folder path - needed to detect folder switches in async callbacks
   const folderPathRef = useRef<string | null>(folderPath);
 
+  // HITL mode: when true, stop after a single iteration instead of continuing the loop
+  const hitlModeRef = useRef(false);
+
+  // Safety controller - recreated when config changes
+  const controllerRef = useRef<RalphSafetyController>(new RalphSafetyController(safetyConfig));
+
+  // Track stats for UI (updated after each iteration)
+  const [loopStats, setLoopStats] = useState<RalphLoopStats>(() =>
+    new RalphSafetyController(safetyConfig).getStats()
+  );
+
+  // Recreate controller when safety config changes
+  const configJson = useMemo(() => JSON.stringify(safetyConfig), [safetyConfig]);
+  useEffect(() => {
+    controllerRef.current = new RalphSafetyController(safetyConfig);
+    setLoopStats(controllerRef.current.getStats());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [configJson]);
+
+  // Callback refs to avoid stale closures
+  const onSafetyStopRef = useRef(onSafetyStop);
+  const onCompletionRef = useRef(onCompletion);
+  const onErrorRef = useRef(onError);
+  useEffect(() => {
+    onSafetyStopRef.current = onSafetyStop;
+    onCompletionRef.current = onCompletion;
+    onErrorRef.current = onError;
+  }, [onSafetyStop, onCompletion, onError]);
+
   // Clear state synchronously when folder changes (React pattern for adjusting state based on props)
   // Refs will be synced by existing useEffects
   if (folderPath !== prevFolderPath) {
@@ -93,6 +109,12 @@ export function useRalphIterations({
     setSelectedIteration(null);
     setRalphState({ status: "idle" });
   }
+
+  // Reset controller when folder changes (in effect to avoid ref access during render)
+  useEffect(() => {
+    controllerRef.current.reset();
+    setLoopStats(controllerRef.current.getStats());
+  }, [folderPath]);
 
   // Keep refs in sync with state
   useEffect(() => {
@@ -111,19 +133,31 @@ export function useRalphIterations({
 
   // Helper to mark an iteration as stopped
   const markIterationStopped = useCallback(
-    async (prdName: string, iterationNumber: number) => {
+    async (prdName: string, iterationNumber: number, stopReason?: string) => {
       if (!folderPath) return;
       try {
-        await invoke("db_update_ralph_iteration_status", {
-          folderPath,
-          prdName,
-          iterationNumber,
-          status: "stopped",
-        });
+        if (stopReason) {
+          await invoke("db_update_ralph_iteration_stop_reason", {
+            folderPath,
+            prdName,
+            iterationNumber,
+            status: "stopped",
+            stopReason,
+          });
+        } else {
+          await invoke("db_update_ralph_iteration_status", {
+            folderPath,
+            prdName,
+            iterationNumber,
+            status: "stopped",
+          });
+        }
         setIterations((prev) => ({
           ...prev,
           [prdName]: (prev[prdName] || []).map((i) =>
-            i.iteration_number === iterationNumber ? { ...i, status: "stopped" as const } : i
+            i.iteration_number === iterationNumber
+              ? { ...i, status: "stopped" as const, stop_reason: stopReason ?? null }
+              : i
           ),
         }));
       } catch {
@@ -195,6 +229,16 @@ export function useRalphIterations({
     async (prdName: string) => {
       if (!folderPath || ralphStateRef.current.status === "running") return;
 
+      // AFK mode by default (hitlModeRef is set externally by startRalphingOnce)
+      // Reset only if not already set by startRalphingOnce
+      if (!hitlModeRef.current) {
+        hitlModeRef.current = false;
+      }
+
+      // Reset safety controller for new loop start
+      controllerRef.current.reset();
+      setLoopStats(controllerRef.current.getStats());
+
       // Load existing iterations to determine next iteration number
       let prdIterations: RalphIteration[] = [];
       try {
@@ -238,6 +282,15 @@ export function useRalphIterations({
     [folderPath, createAndStartIteration, onAutoSelectIteration, markIterationStopped]
   );
 
+  // HITL single-iteration mode: run one iteration then stop
+  const startRalphingOnce = useCallback(
+    async (prdName: string) => {
+      hitlModeRef.current = true;
+      await startRalphing(prdName);
+    },
+    [startRalphing]
+  );
+
   const stopRalphing = useCallback(async () => {
     const currentState = ralphStateRef.current;
     if (currentState.status !== "running") return;
@@ -247,7 +300,7 @@ export function useRalphIterations({
     // Update state machine first
     setRalphState({ status: "idle" });
 
-    await markIterationStopped(prdName, iterationNumber);
+    await markIterationStopped(prdName, iterationNumber, "user_stopped");
   }, [markIterationStopped]);
 
   const selectIteration = useCallback(
@@ -381,8 +434,14 @@ export function useRalphIterations({
           });
         }
 
-        // Check if complete
-        if (isComplete(messages)) {
+        // Extract status block and record iteration with safety controller
+        const statusBlock = extractRalphStatusFromMessages(messages);
+        controllerRef.current.recordIterationComplete(statusBlock, messages);
+        setLoopStats(controllerRef.current.getStats());
+
+        // Check if complete using dual-condition exit gate
+        const exitCheck = shouldExitLoop(messages);
+        if (exitCheck.shouldExit) {
           // Mark iteration as completed and stop ralphing
           await invoke("db_update_ralph_iteration_status", {
             folderPath,
@@ -403,7 +462,54 @@ export function useRalphIterations({
 
           // Update state machine to idle
           setRalphState({ status: "idle" });
+          onCompletionRef.current?.(prdName);
         } else {
+          // Check safety before continuing
+          const safetyCheck = controllerRef.current.canStartNextIteration();
+          if (!safetyCheck.allowed) {
+            // Safety stop - mark current iteration as completed, then stop
+            await invoke("db_update_ralph_iteration_status", {
+              folderPath,
+              prdName,
+              iterationNumber,
+              status: "completed",
+            });
+
+            setIterations((prev) => ({
+              ...prev,
+              [prdName]: (prev[prdName] || []).map((i): RalphIteration =>
+                i.iteration_number === iterationNumber
+                  ? { ...i, status: "completed", session_id: sessionId }
+                  : i
+              ),
+            }));
+
+            setRalphState({ status: "idle" });
+            onSafetyStopRef.current?.(prdName, safetyCheck.reason);
+            return;
+          }
+
+          // HITL mode: stop after single iteration
+          if (hitlModeRef.current) {
+            hitlModeRef.current = false;
+            await invoke("db_update_ralph_iteration_status", {
+              folderPath,
+              prdName,
+              iterationNumber,
+              status: "completed",
+            });
+            setIterations((prev) => ({
+              ...prev,
+              [prdName]: (prev[prdName] || []).map((i): RalphIteration =>
+                i.iteration_number === iterationNumber
+                  ? { ...i, status: "completed", session_id: sessionId }
+                  : i
+              ),
+            }));
+            setRalphState({ status: "idle" });
+            return;
+          }
+
           // Mark current iteration as completed (it finished without COMPLETE signal)
           await invoke("db_update_ralph_iteration_status", {
             folderPath,
@@ -452,6 +558,7 @@ export function useRalphIterations({
             console.error("Failed to start next iteration:", err);
             await markIterationStopped(prdName, nextIterationNumber);
             setRalphState({ status: "idle" });
+            onErrorRef.current?.(prdName, String(err));
             return;
           }
 
@@ -472,6 +579,7 @@ export function useRalphIterations({
         // On error, mark current iteration as stopped and reset to idle state
         await markIterationStopped(prdName, iterationNumber);
         setRalphState({ status: "idle" });
+        onErrorRef.current?.(prdName, String(err));
       }
     },
     [folderPath, runAI, onAutoSelectIteration, store, markIterationStopped]
@@ -487,8 +595,9 @@ export function useRalphIterations({
       const { prdName, iterationNumber } = currentState;
 
       // Mark iteration as stopped and reset state
-      await markIterationStopped(prdName, iterationNumber);
+      await markIterationStopped(prdName, iterationNumber, "provider_error");
       setRalphState({ status: "idle" });
+      onErrorRef.current?.(prdName, "Provider error");
     },
     [markIterationStopped]
   );
@@ -500,7 +609,9 @@ export function useRalphIterations({
     currentIteration,
     selectedIteration,
     currentProcessId,
+    loopStats,
     startRalphing,
+    startRalphingOnce,
     stopRalphing,
     selectIteration,
     clearIterationSelection,

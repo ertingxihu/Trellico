@@ -164,6 +164,7 @@ pub fn db_get_ralph_iterations(
             status: i.status,
             created_at: i.created_at,
             provider: i.provider,
+            stop_reason: i.stop_reason,
         })
         .collect())
 }
@@ -189,6 +190,7 @@ pub fn db_get_all_ralph_iterations(
                         status: i.status,
                         created_at: i.created_at,
                         provider: i.provider,
+                        stop_reason: i.stop_reason,
                     })
                     .collect(),
             )
@@ -235,4 +237,38 @@ pub fn db_get_folder_provider(folder_path: String) -> Result<Provider, String> {
 pub fn db_set_folder_provider(folder_path: String, provider: Provider) -> Result<(), String> {
     let conn = get_db()?;
     settings::set_folder_provider(conn, &folder_path, provider)
+}
+
+#[tauri::command]
+pub fn db_get_folder_safety_config(folder_path: String) -> Result<Option<String>, String> {
+    let conn = get_db()?;
+    settings::get_folder_safety_config(conn, &folder_path)
+}
+
+#[tauri::command]
+pub fn db_set_folder_safety_config(
+    folder_path: String,
+    safety_config: String,
+) -> Result<(), String> {
+    let conn = get_db()?;
+    settings::set_folder_safety_config(conn, &folder_path, &safety_config)
+}
+
+#[tauri::command]
+pub fn db_update_ralph_iteration_stop_reason(
+    folder_path: String,
+    prd_name: String,
+    iteration_number: i32,
+    status: String,
+    stop_reason: String,
+) -> Result<(), String> {
+    let conn = get_db()?;
+    iterations::update_ralph_iteration_stop_reason(
+        conn,
+        &folder_path,
+        &prd_name,
+        iteration_number,
+        &status,
+        &stop_reason,
+    )
 }

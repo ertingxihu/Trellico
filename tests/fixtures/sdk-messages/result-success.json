@@ -1,0 +1,16 @@
+{
+  "type": "result",
+  "subtype": "success",
+  "duration_ms": 5200,
+  "duration_api_ms": 4800,
+  "is_error": false,
+  "num_turns": 2,
+  "result": "Task completed successfully.",
+  "stop_reason": "end_turn",
+  "total_cost_usd": 0.05,
+  "usage": { "input_tokens": 100, "output_tokens": 50, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0 },
+  "modelUsage": {},
+  "permission_denials": [],
+  "uuid": "00000000-0000-0000-0000-000000000010",
+  "session_id": "abc-123-def-456"
+}

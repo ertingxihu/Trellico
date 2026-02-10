@@ -9,10 +9,16 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { kebabToTitle } from "@/lib/formatting";
-import type { RalphIteration, GeneratingItem, Provider } from "@/types";
+import type { RalphIteration, GeneratingItem } from "@/types";
 import { FolderSelector } from "./FolderSelector";
-import { ProviderSelector } from "./ProviderSelector";
-import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import {
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+  TooltipProvider,
+} from "@/components/ui/tooltip";
+import { useTheme } from "@/hooks/useTheme";
+import { MoreHorizontal, Pencil, Trash2, Sun, Moon, Monitor } from "lucide-react";
 
 interface FolderOption {
   path: string;
@@ -32,7 +38,6 @@ interface SidebarProps {
   ralphPrds: string[];
   selectedRalphPrd: string | null;
   onSelectRalphPrd: (prd: string) => void;
-  folderPath: string;
   ralphIterations: Record<string, RalphIteration[]>;
   selectedRalphIteration: { prd: string; iteration: number } | null;
   onSelectRalphIteration: (prd: string, iteration: number) => void;
@@ -46,9 +51,6 @@ interface SidebarProps {
   onSelectFolder: (path: string) => void;
   onCloseFolder: (path: string) => void;
   onAddFolder: () => void;
-  // Provider props
-  provider: Provider;
-  onProviderChange: (provider: Provider) => void;
   // Session/PRD management
   onRenameSession: (sessionId: string, currentName: string) => void;
   onDeleteSession: (sessionId: string) => void;
@@ -95,16 +97,109 @@ function ChevronIcon({ expanded }: { expanded: boolean }) {
   );
 }
 
-function StatusDot({ status }: { status: string }) {
-  return (
+const SAFETY_STOP_REASONS = [
+  "circuit_breaker",
+  "rate_limit",
+  "max_iterations",
+  "test_only_loop",
+];
+
+function isSafetyStop(stopReason?: string | null): boolean {
+  if (!stopReason) return false;
+  return SAFETY_STOP_REASONS.some((r) => stopReason.startsWith(r));
+}
+
+function formatStopReason(stopReason: string): string {
+  if (stopReason.startsWith("circuit_breaker")) return "Circuit breaker tripped";
+  if (stopReason.startsWith("rate_limit")) return "Rate limit reached";
+  if (stopReason.startsWith("max_iterations")) return "Max iterations reached";
+  if (stopReason.startsWith("test_only_loop")) return "Test-only loop detected";
+  if (stopReason === "user_stopped") return "Stopped by user";
+  if (stopReason === "provider_error") return "Provider error";
+  return stopReason;
+}
+
+function StatusDot({ status, stopReason }: { status: string; stopReason?: string | null }) {
+  const safetyStop = status === "stopped" && isSafetyStop(stopReason);
+
+  const dot = (
     <span
       className={cn(
-        "w-1.5 h-1.5 rounded-full shrink-0",
-        status === "running" && "bg-yellow-500 animate-pulse",
-        status === "completed" && "bg-green-500",
-        status === "stopped" && "bg-red-500"
+        "w-2 h-2 rounded-full shrink-0",
+        status === "running" && "bg-emerald-500 animate-pulse",
+        status === "completed" && "bg-emerald-500",
+        status === "stopped" && safetyStop && "bg-amber-500",
+        status === "stopped" && !safetyStop && "bg-red-500"
       )}
     />
+  );
+
+  if (status === "stopped" && stopReason) {
+    return (
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>{dot}</TooltipTrigger>
+          <TooltipContent side="right">
+            {formatStopReason(stopReason)}
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    );
+  }
+
+  return dot;
+}
+
+function ThemeToggle() {
+  const { theme, setTheme } = useTheme();
+
+  return (
+    <div className="flex items-center gap-0.5 bg-muted/50 rounded-md p-0.5">
+      <button
+        onClick={() => setTheme("light")}
+        className={cn(
+          "p-1 rounded transition-colors",
+          theme === "light"
+            ? "bg-background text-foreground shadow-sm"
+            : "text-muted-foreground hover:text-foreground"
+        )}
+        title="Light mode"
+      >
+        <Sun className="w-3.5 h-3.5" />
+      </button>
+      <button
+        onClick={() => setTheme("dark")}
+        className={cn(
+          "p-1 rounded transition-colors",
+          theme === "dark"
+            ? "bg-background text-foreground shadow-sm"
+            : "text-muted-foreground hover:text-foreground"
+        )}
+        title="Dark mode"
+      >
+        <Moon className="w-3.5 h-3.5" />
+      </button>
+      <button
+        onClick={() => setTheme("system")}
+        className={cn(
+          "p-1 rounded transition-colors",
+          theme === "system"
+            ? "bg-background text-foreground shadow-sm"
+            : "text-muted-foreground hover:text-foreground"
+        )}
+        title="System theme"
+      >
+        <Monitor className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+}
+
+function SidebarFooter() {
+  return (
+    <div className="mt-auto border-t px-3 py-2 flex items-center justify-end">
+      <ThemeToggle />
+    </div>
   );
 }
 
@@ -120,7 +215,6 @@ export function Sidebar({
   ralphPrds,
   selectedRalphPrd,
   onSelectRalphPrd,
-  folderPath,
   ralphIterations,
   selectedRalphIteration,
   onSelectRalphIteration,
@@ -133,8 +227,6 @@ export function Sidebar({
   onSelectFolder,
   onCloseFolder,
   onAddFolder,
-  provider,
-  onProviderChange,
   onRenameSession,
   onDeleteSession,
   onRenameRalphPrd,
@@ -177,7 +269,7 @@ export function Sidebar({
       {/* Sidebar */}
       <aside
         className={cn(
-          "border-r flex flex-col bg-muted/30 transition-all duration-200 relative z-10",
+          "border-r flex flex-col bg-sidebar transition-all duration-200 relative z-10",
           isOpen ? "w-64" : "w-0 border-r-0"
         )}
       >
@@ -236,15 +328,15 @@ export function Sidebar({
                   New plan
                 </Button>
                 {plans.length > 0 || generatingPlans.length > 0 ? (
-                  <div className="mt-2 space-y-0.5">
+                  <div className="mt-2 space-y-px">
                     {generatingPlans.map((item) => (
                       <div
                         key={item.id}
                         className={cn(
                           "group flex items-center rounded-md transition-colors",
                           selectedGeneratingItemId === item.id
-                            ? "bg-primary/15"
-                            : "hover:bg-muted/50"
+                            ? "bg-primary/8"
+                            : "hover:bg-muted/30"
                         )}
                       >
                         <button
@@ -290,8 +382,8 @@ export function Sidebar({
                         className={cn(
                           "w-full text-left px-2 py-1.5 text-sm rounded-md transition-colors truncate",
                           selectedPlan === plan
-                            ? "bg-primary/15 text-foreground font-medium"
-                            : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                            ? "bg-primary/8 text-foreground font-medium"
+                            : "text-muted-foreground hover:bg-muted/30 hover:text-foreground"
                         )}
                       >
                         {kebabToTitle(plan)}
@@ -304,15 +396,15 @@ export function Sidebar({
               </TabsContent>
               <TabsContent value="ralph" className="mt-0">
                 {ralphPrds.length > 0 || generatingRalphPrds.length > 0 ? (
-                  <div className="mt-2 space-y-0.5">
+                  <div className="mt-2 space-y-px">
                     {generatingRalphPrds.map((item) => (
                       <div
                         key={item.id}
                         className={cn(
                           "group flex items-center rounded-md transition-colors",
                           selectedGeneratingItemId === item.id
-                            ? "bg-primary/15"
-                            : "hover:bg-muted/50"
+                            ? "bg-primary/8"
+                            : "hover:bg-muted/30"
                         )}
                       >
                         <button
@@ -362,13 +454,13 @@ export function Sidebar({
                           <div
                             className={cn(
                               "group flex items-center gap-1 rounded-md transition-colors",
-                              isPrdSelected ? "bg-primary/15" : "hover:bg-muted/50"
+                              isPrdSelected ? "bg-primary/8" : "hover:bg-muted/30"
                             )}
                           >
                             {hasIterations && (
                               <button
                                 onClick={() => togglePrdExpand(prd)}
-                                className="p-1 rounded hover:bg-muted/50 text-muted-foreground hover:text-foreground"
+                                className="p-1 rounded hover:bg-muted/30 text-muted-foreground hover:text-foreground"
                               >
                                 <ChevronIcon expanded={isExpanded} />
                               </button>
@@ -410,7 +502,7 @@ export function Sidebar({
                             </DropdownMenu>
                           </div>
                           {hasIterations && isExpanded && (
-                            <div className="ml-6 space-y-0.5 mt-0.5">
+                            <div className="ml-6 space-y-px mt-0.5">
                               {iterations.map((iter) => {
                                 const isIterSelected =
                                   selectedRalphIteration?.prd === prd &&
@@ -422,11 +514,11 @@ export function Sidebar({
                                     className={cn(
                                       "w-full text-left px-2 py-1 text-xs rounded-md transition-colors flex items-center gap-2",
                                       isIterSelected
-                                        ? "bg-primary/15 text-foreground font-medium"
-                                        : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                                        ? "bg-primary/8 text-foreground font-medium"
+                                        : "text-muted-foreground hover:bg-muted/30 hover:text-foreground"
                                     )}
                                   >
-                                    <StatusDot status={iter.status} />
+                                    <StatusDot status={iter.status} stopReason={iter.stop_reason} />
                                     <span>Iteration {iter.iteration_number}</span>
                                   </button>
                                 );
@@ -443,22 +535,7 @@ export function Sidebar({
               </TabsContent>
             </Tabs>
           </div>
-          <div className="mt-auto border-t">
-            <div className="px-3 py-2">
-              <div className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5">
-                AI Provider
-              </div>
-              <ProviderSelector
-                value={provider}
-                onChange={onProviderChange}
-              />
-            </div>
-            <div className="px-3 py-2 border-t">
-              <span className="text-xs text-muted-foreground truncate block" title={folderPath}>
-                {folderPath}
-              </span>
-            </div>
-          </div>
+          <SidebarFooter />
         </div>
       </aside>
 

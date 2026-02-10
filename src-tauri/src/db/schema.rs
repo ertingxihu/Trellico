@@ -1,8 +1,6 @@
 use chrono::Utc;
 use rusqlite::Connection;
 
-const CURRENT_VERSION: i32 = 1;
-
 /// Run database migrations
 pub fn run_migrations(conn: &Connection) -> Result<(), String> {
     // Create schema_version table if it doesn't exist
@@ -27,6 +25,9 @@ pub fn run_migrations(conn: &Connection) -> Result<(), String> {
     // Run migrations for versions not yet applied
     if current_version < 1 {
         migrate_v1(conn)?;
+    }
+    if current_version < 2 {
+        migrate_v2(conn)?;
     }
 
     Ok(())
@@ -125,7 +126,34 @@ fn migrate_v1(conn: &Connection) -> Result<(), String> {
     let now = Utc::now().to_rfc3339();
     conn.execute(
         "INSERT INTO schema_version (version, applied_at) VALUES (?, ?)",
-        [&CURRENT_VERSION.to_string(), &now],
+        [&1.to_string(), &now],
+    )
+    .map_err(|e| format!("Failed to record migration: {}", e))?;
+
+    Ok(())
+}
+
+/// Version 2: Add stop_reason to ralph_iterations and safety_config to folder_settings
+fn migrate_v2(conn: &Connection) -> Result<(), String> {
+    // Add stop_reason column to ralph_iterations
+    conn.execute(
+        "ALTER TABLE ralph_iterations ADD COLUMN stop_reason TEXT",
+        [],
+    )
+    .map_err(|e| format!("Failed to add stop_reason column: {}", e))?;
+
+    // Add safety_config column to folder_settings (stored as JSON)
+    conn.execute(
+        "ALTER TABLE folder_settings ADD COLUMN safety_config TEXT",
+        [],
+    )
+    .map_err(|e| format!("Failed to add safety_config column: {}", e))?;
+
+    // Record migration
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        "INSERT INTO schema_version (version, applied_at) VALUES (?, ?)",
+        [&2.to_string(), &now],
     )
     .map_err(|e| format!("Failed to record migration: {}", e))?;
 

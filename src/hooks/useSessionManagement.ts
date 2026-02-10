@@ -22,6 +22,7 @@ interface UseSessionManagementProps {
   generatingItems: GeneratingItem[];
   selectedGeneratingItemId: string | null;
   selectedRalphPrd: string | null;
+  activeSessionId: string | null;
   setGeneratingItems: (updater: (prev: GeneratingItem[]) => GeneratingItem[]) => void;
   setSelectedGeneratingItemId: (id: string | null) => void;
   clearRalphSelection: () => void;
@@ -35,6 +36,7 @@ export function useSessionManagement({
   generatingItems,
   selectedGeneratingItemId,
   selectedRalphPrd,
+  activeSessionId,
   setGeneratingItems,
   setSelectedGeneratingItemId,
   clearRalphSelection,
@@ -139,10 +141,13 @@ export function useSessionManagement({
         setGeneratingItems((prev) =>
           prev.filter((item) => item.sessionId !== deleteConfirmDialog.id)
         );
-        // Clear selection if this was selected
+        // Clear view if the deleted session is currently being displayed
+        const deletedItemId = generatingItems.find(
+          (i) => i.sessionId === deleteConfirmDialog.id
+        )?.id;
         if (
-          generatingItems.find((i) => i.sessionId === deleteConfirmDialog.id)?.id ===
-          selectedGeneratingItemId
+          deletedItemId === selectedGeneratingItemId ||
+          activeSessionId === deleteConfirmDialog.id
         ) {
           setSelectedGeneratingItemId(null);
           clearSessionView();
@@ -176,6 +181,7 @@ export function useSessionManagement({
     generatingItems,
     selectedGeneratingItemId,
     selectedRalphPrd,
+    activeSessionId,
     setGeneratingItems,
     setSelectedGeneratingItemId,
     clearRalphSelection,

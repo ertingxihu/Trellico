@@ -13,6 +13,8 @@ import {
 } from "@/hooks";
 import type { AIMessage, Provider } from "@/types";
 import { useMessageStore, useFolderContext } from "@/contexts";
+import { useRalphNotifications } from "@/hooks/useRalphNotifications";
+import { getDefaultSafetyConfig } from "@/lib/ralphSafetyDefaults";
 import { loadSessionToView } from "@/lib/sessionLoader";
 import { Welcome } from "@/components/Welcome";
 import { Sidebar } from "@/components/Sidebar";
@@ -53,6 +55,7 @@ function App() {
     setSelectedRalphPrd: setFolderSelectedRalphPrd,
     setSelectedRalphIteration: setFolderSelectedRalphIteration,
     setProvider,
+    setSafetyConfig,
   } = folderContext;
 
   // Get current folder state with defaults
@@ -97,6 +100,12 @@ function App() {
 
   // Provider from folder context
   const provider = activeFolder?.provider ?? "claude_code";
+
+  // Safety config from folder context
+  const safetyConfig = activeFolder?.safetyConfig ?? getDefaultSafetyConfig();
+
+  // Notifications hook
+  const notifications = useRalphNotifications();
 
   // Generating items hook
   const {
@@ -172,7 +181,20 @@ function App() {
   const ralphIterations = useRalphIterations({
     folderPath,
     runAI: runAIForRalph,
+    safetyConfig,
     onAutoSelectIteration: useCallback(() => setActiveTab("ralph"), [setActiveTab]),
+    onSafetyStop: useCallback(
+      (prdName: string, reason: string) => notifications.notifyCircuitBreak(prdName, reason),
+      [notifications]
+    ),
+    onCompletion: useCallback(
+      (prdName: string) => notifications.notifyCompletion(prdName),
+      [notifications]
+    ),
+    onError: useCallback(
+      (prdName: string, error: string) => notifications.notifyError(prdName, error),
+      [notifications]
+    ),
   });
 
   // Stable callback for auto-select (uses ref pattern to avoid dependency on ralphIterations)
@@ -208,6 +230,7 @@ function App() {
     generatingItems,
     selectedGeneratingItemId,
     selectedRalphPrd,
+    activeSessionId: store.state.activeSessionId,
     setGeneratingItems,
     setSelectedGeneratingItemId,
     clearRalphSelection,
@@ -352,6 +375,12 @@ function App() {
     resetAutoScroll();
   }
 
+  function handleRunOnce() {
+    if (!selectedRalphPrd) return;
+    ralphIterations.startRalphingOnce(selectedRalphPrd);
+    resetAutoScroll();
+  }
+
   function handleStop() {
     if (!isViewingRunning) return;
 
@@ -408,9 +437,14 @@ function App() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!message.trim() || !folderPath || isViewingRunning) return;
+    console.log("🍞[1] handleSubmit fired", { message: message.trim(), folderPath, isViewingRunning });
+    if (!message.trim() || !folderPath || isViewingRunning) {
+      console.log("🍞[1] BLOCKED — empty message / no folder / already running", { empty: !message.trim(), noFolder: !folderPath, isViewingRunning });
+      return;
+    }
 
     const isNewSession = !store.state.activeSessionId;
+    console.log("🍞[2] session check", { isNewSession, activeSessionId: store.state.activeSessionId, provider, activeTab });
 
     // Check provider match when continuing an existing session
     if (
@@ -419,7 +453,12 @@ function App() {
       store.state.activeSessionProvider !== provider
     ) {
       const sessionProvider =
-        store.state.activeSessionProvider === "claude_code" ? "Claude Code" : "Amp";
+        store.state.activeSessionProvider === "claude_code"
+          ? "Claude Code"
+          : store.state.activeSessionProvider === "amp"
+            ? "Amp"
+            : "Codex CLI";
+      console.log("🍞[2] BLOCKED — provider mismatch", { expected: store.state.activeSessionProvider, current: provider });
       setProviderMismatchError(
         `This session was started with ${sessionProvider}. Please switch to ${sessionProvider} to continue.`
       );
@@ -430,6 +469,7 @@ function App() {
 
     const fullMessage =
       isNewSession && activeTab === "plans" ? `${prdPrompt}\n\n${message}` : message;
+    console.log("🍞[3] calling runAI", { fullMessageLength: fullMessage.length, folderPath, sessionId: store.state.activeSessionId, provider });
 
     try {
       const processId = await runAI(
@@ -439,12 +479,13 @@ function App() {
         provider,
         message
       );
+      console.log("🍞[4] runAI returned", { processId });
 
       if (isNewSession && activeTab === "plans" && processId) {
         addGeneratingItem({ id: processId, displayName: message.trim(), type: "plan" }, provider);
       }
-    } catch {
-      // Error already handled in hook
+    } catch (err) {
+      console.error("🍞[4] runAI THREW", err);
     }
     setMessage("");
   }
@@ -615,7 +656,6 @@ function App() {
         ralphPrds={ralphPrds}
         selectedRalphPrd={selectedRalphPrd}
         onSelectRalphPrd={handleSelectRalphPrd}
-        folderPath={folderPath}
         ralphIterations={ralphIterations.iterations}
         selectedRalphIteration={ralphIterations.selectedIteration}
         onSelectRalphIteration={handleSelectRalphIteration}
@@ -628,8 +668,6 @@ function App() {
         onSelectFolder={setActiveFolder}
         onCloseFolder={handleCloseFolder}
         onAddFolder={selectFolder}
-        provider={provider}
-        onProviderChange={setProvider}
         onRenameSession={sessionManagement.handleRenameSession}
         onDeleteSession={sessionManagement.handleDeleteSession}
         onRenameRalphPrd={sessionManagement.handleRenameRalphPrd}
@@ -676,11 +714,15 @@ function App() {
             splitPosition={splitPosition}
             onSplitChange={setSplitPosition}
             onStartRalphing={handleStartRalphing}
+            onRunOnce={handleRunOnce}
             isRalphing={ralphIterations.isRalphing}
             ralphingPrd={ralphIterations.ralphingPrd}
             isViewingIteration={ralphIterations.selectedIteration !== null}
             iterations={ralphIterations.iterations[selectedRalphPrd] || []}
             selectedIterationNumber={ralphIterations.selectedIteration?.iteration ?? null}
+            loopStats={ralphIterations.loopStats}
+            safetyConfig={safetyConfig}
+            onSafetyConfigChange={setSafetyConfig}
           />
         ) : showEmptyState ? (
           <EmptyState
@@ -690,6 +732,8 @@ function App() {
             onStop={() => stopAI()}
             isRunning={isViewingRunning}
             activeTab={activeTab}
+            provider={provider}
+            onProviderChange={setProvider}
           />
         ) : (
           <ChatView
@@ -703,6 +747,8 @@ function App() {
             onStop={() => stopAI()}
             isRunning={isViewingRunning}
             placeholder={store.state.activeSessionId ? "Follow up..." : "Ask anything..."}
+            provider={provider}
+            onProviderChange={setProvider}
           />
         )}
       </div>

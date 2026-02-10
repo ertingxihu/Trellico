@@ -1,0 +1,7 @@
+{"type":"thread.started","thread_id":"019c3ac7-1a3d-7f92-bb9e-c47d8a36ed5a"}
+{"type":"error","message":"MCP client for `XcodeBuildMCP` failed to start: request timed out"}
+{"type":"error","message":"MCP client for `playwright` failed to start: request timed out"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"reasoning","text":"**Confirming simple reply**"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"OK"}}
+{"type":"turn.completed","usage":{"input_tokens":2770,"cached_input_tokens":0,"output_tokens":26}}

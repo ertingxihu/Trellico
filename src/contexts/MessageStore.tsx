@@ -93,6 +93,8 @@ function messageReducer(state: MessageStoreState, action: MessageAction): Messag
 
     case "END_PROCESS": {
       const processInfo = state.runningProcesses[action.processId];
+      console.log("🍞🍞[store] END_PROCESS processId=", action.processId, "found=", !!processInfo, "sessionId=", processInfo?.sessionId);
+      console.log("🍞🍞[store] runningProcesses before:", Object.keys(state.runningProcesses));
       const remainingProcesses = { ...state.runningProcesses };
       delete remainingProcesses[action.processId];
 
@@ -101,6 +103,9 @@ function messageReducer(state: MessageStoreState, action: MessageAction): Messag
       if (processInfo?.sessionId) {
         delete newRunningSessions[processInfo.sessionId];
       }
+
+      console.log("🍞🍞[store] runningProcesses after:", Object.keys(remainingProcesses));
+      console.log("🍞🍞[store] END_PROCESS ✅ done");
 
       return {
         ...state,
@@ -218,7 +223,9 @@ export function MessageStoreProvider({ children }: { children: React.ReactNode }
 
   const endProcess = useCallback(
     (processId: string) => {
+      console.log("🍞🍞[store] endProcess() called, processId=", processId, "runningProcesses=", Object.keys(store.getState().runningProcesses));
       store.dispatch({ type: "END_PROCESS", processId });
+      console.log("🍞🍞[store] endProcess() dispatched, runningProcesses now=", Object.keys(store.getState().runningProcesses));
     },
     [store]
   );
